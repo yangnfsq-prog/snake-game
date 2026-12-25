@@ -107,6 +107,24 @@
 
   .hint { color: var(--muted); font-size: 13px; }
 
+  .ready-hint {
+    position: absolute;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    background: rgba(56, 189, 248, 0.16);
+    color: var(--accent);
+    padding: 7px 16px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+    animation: pulse 1.3s ease-in-out infinite;
+  }
+  .ready-hint.hidden { display: none; }
+  @keyframes pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+
   /* 触屏方向键 */
   .dpad {
     display: none;
@@ -159,6 +177,8 @@
       <div class="sub">方向键 / WASD 控制移动 · 空格暂停</div>
       <button id="startBtn">开始游戏</button>
     </div>
+
+    <div id="readyHint" class="ready-hint hidden">按方向键 / WASD 开始移动</div>
   </div>
 
   <div class="hint">按 <b>空格</b> 暂停 · 吃到食物 +10 分，每 50 分加速</div>
@@ -185,6 +205,7 @@
   const dpadEl = document.querySelector('.dpad');
   const pauseBtn = document.querySelector('.dpad .center');
   const subEl = overlay.querySelector('.sub');
+  const readyHint = document.getElementById('readyHint');
 
   const isTouch = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 
@@ -194,7 +215,7 @@
   let CELL = SIZE / GRID;
 
   let snake, dir, nextDir, food, score, best, timer, speed;
-  let running = false, paused = false;
+  let running = false, paused = false, awaitingInput = false;
 
   best = Number(localStorage.getItem('snake-best') || 0);
   bestEl.textContent = best;
@@ -225,10 +246,16 @@
   }
 
   function setDirection(d) {
-    if (paused || !running) return;
-    // 禁止 180° 掉头
-    if (d.x === -dir.x && d.y === -dir.y) return;
+    if (!running || paused) return;
+    // 禁止 180° 掉头（等待首次输入时允许任意方向）
+    if (!awaitingInput && d.x === -dir.x && d.y === -dir.y) return;
     nextDir = d;
+    if (awaitingInput) {
+      awaitingInput = false;
+      readyHint.classList.add('hidden');
+      clearInterval(timer);
+      timer = setInterval(step, speed);
+    }
   }
 
   function step() {
@@ -360,6 +387,8 @@
 
   function gameOver() {
     running = false;
+    awaitingInput = false;
+    readyHint.classList.add('hidden');
     clearInterval(timer);
     saveBest();
     overlay.querySelector('.title').textContent = '💀 游戏结束';
@@ -370,6 +399,8 @@
 
   function win() {
     running = false;
+    awaitingInput = false;
+    readyHint.classList.add('hidden');
     clearInterval(timer);
     saveBest();
     overlay.querySelector('.title').textContent = '🏆 你赢了！';
@@ -382,14 +413,15 @@
     reset();
     overlay.classList.add('hidden');
     running = true;
+    awaitingInput = true;
     clearInterval(timer);
-    timer = setInterval(step, speed);
+    readyHint.classList.remove('hidden');
     updatePauseBtn();
     draw();
   }
 
   function togglePause() {
-    if (!running) return;
+    if (!running || awaitingInput) return;
     paused = !paused;
     if (paused) {
       clearInterval(timer);
@@ -455,6 +487,9 @@
   // 触屏文案
   if (isTouch) {
     subEl.textContent = '滑动屏幕或点方向键移动 · 点中间 ⏸ 暂停';
+    readyHint.textContent = '滑动屏幕 或 点方向键 开始';
+  } else {
+    readyHint.textContent = '按方向键 / WASD 开始移动';
   }
 
   window.addEventListener('resize', resizeCanvas);
