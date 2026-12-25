@@ -21,17 +21,22 @@
 
   body {
     min-height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 16px;
+    gap: 12px;
     background: radial-gradient(circle at 50% 0%, #1b2233 0%, var(--bg) 60%);
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-    padding: 20px;
+    padding: 14px;
     user-select: none;
+    -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    overscroll-behavior: none;
   }
 
   h1 {
@@ -65,6 +70,8 @@
     display: block;
     border-radius: 8px;
     background: var(--bg);
+    touch-action: none;
+    max-width: 100%;
   }
 
   .overlay {
@@ -103,25 +110,36 @@
   /* 触屏方向键 */
   .dpad {
     display: none;
-    grid-template-columns: repeat(3, 64px);
-    grid-template-rows: repeat(3, 64px);
-    gap: 6px;
+    grid-template-columns: repeat(3, 70px);
+    grid-template-rows: repeat(3, 70px);
+    gap: 8px;
   }
   .dpad button {
     background: var(--panel);
     color: var(--text);
-    font-size: 22px;
-    border-radius: 10px;
+    font-size: 24px;
+    border-radius: 12px;
     box-shadow: inset 0 0 0 1px #2a3040;
+    touch-action: manipulation;
+    -webkit-user-select: none;
   }
   .dpad .up { grid-area: 1 / 2; }
   .dpad .left { grid-area: 2 / 1; }
-  .dpad .center { grid-area: 2 / 2; background: transparent; box-shadow: none; cursor: default; }
+  .dpad .center {
+    grid-area: 2 / 2;
+    background: rgba(56, 189, 248, 0.12);
+    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.4);
+    font-size: 26px;
+    color: var(--accent);
+  }
   .dpad .right { grid-area: 2 / 3; }
   .dpad .down { grid-area: 3 / 2; }
 
   @media (hover: none) and (pointer: coarse) {
     .dpad { display: grid; }
+    .hint { display: none; }
+    h1 { font-size: 22px; }
+    .hud { font-size: 13px; }
   }
 </style>
 </head>
@@ -143,12 +161,12 @@
     </div>
   </div>
 
-  <div class="hint">按 <b>空格</b> 暂停 · 吃到食物 +10 分，每 5 分加速</div>
+  <div class="hint">按 <b>空格</b> 暂停 · 吃到食物 +10 分，每 50 分加速</div>
 
   <div class="dpad">
     <button class="up" data-dir="up">▲</button>
     <button class="left" data-dir="left">◀</button>
-    <button class="center"></button>
+    <button class="center">⏸</button>
     <button class="right" data-dir="right">▶</button>
     <button class="down" data-dir="down">▼</button>
   </div>
@@ -161,9 +179,19 @@
   const bestEl = document.getElementById('best');
   const overlay = document.getElementById('overlay');
   const startBtn = document.getElementById('startBtn');
+  const titleEl = document.querySelector('h1');
+  const hudEl = document.querySelector('.hud');
+  const hintEl = document.querySelector('.hint');
+  const dpadEl = document.querySelector('.dpad');
+  const pauseBtn = document.querySelector('.dpad .center');
+  const subEl = overlay.querySelector('.sub');
+
+  const isTouch = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 
   const GRID = 20;          // 20x20 网格
-  const CELL = canvas.width / GRID;
+  const MAX_SIZE = 480;
+  let SIZE = 480;
+  let CELL = SIZE / GRID;
 
   let snake, dir, nextDir, food, score, best, timer, speed;
   let running = false, paused = false;
@@ -228,17 +256,18 @@
     } else {
       snake.pop();
     }
+    draw();
   }
 
   function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, SIZE, SIZE);
 
     // 网格
     ctx.strokeStyle = 'rgba(255,255,255,0.03)';
     ctx.lineWidth = 1;
     for (let i = 1; i < GRID; i++) {
-      ctx.beginPath(); ctx.moveTo(i * CELL, 0); ctx.lineTo(i * CELL, canvas.height); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, i * CELL); ctx.lineTo(canvas.width, i * CELL); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(i * CELL, 0); ctx.lineTo(i * CELL, SIZE); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i * CELL); ctx.lineTo(SIZE, i * CELL); ctx.stroke();
     }
 
     // 食物
@@ -275,6 +304,30 @@
       const px = cx + (dx + ex), py = cy + (dy + ey);
       ctx.beginPath(); ctx.arc(px, py, 2.4, 0, Math.PI * 2); ctx.fill();
     }
+  }
+
+  function resizeCanvas() {
+    const dpadVisible = getComputedStyle(dpadEl).display !== 'none';
+    const others = titleEl.offsetHeight + hudEl.offsetHeight + hintEl.offsetHeight + (dpadVisible ? dpadEl.offsetHeight : 0);
+    const chrome = 36 + 28; // 元素间距 3*12 + 页面上下内边距 2*14
+    const availW = window.innerWidth - 28;
+    const availH = window.innerHeight - others - chrome;
+    let size = Math.floor(Math.min(availW, availH, MAX_SIZE));
+    size = Math.max(size, 180);
+    size = Math.floor(size / GRID) * GRID;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.width = Math.round(size * dpr);
+    canvas.height = Math.round(size * dpr);
+    canvas.style.width = size + 'px';
+    canvas.style.height = size + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    SIZE = size;
+    CELL = size / GRID;
+    draw();
+  }
+
+  function updatePauseBtn() {
+    pauseBtn.textContent = (running && !paused) ? '⏸' : '▶';
   }
 
   function roundRect(x, y, w, h, r) {
@@ -331,6 +384,7 @@
     running = true;
     clearInterval(timer);
     timer = setInterval(step, speed);
+    updatePauseBtn();
     draw();
   }
 
@@ -340,13 +394,14 @@
     if (paused) {
       clearInterval(timer);
       overlay.querySelector('.title').textContent = '⏸ 已暂停';
-      overlay.querySelector('.sub').textContent = '按空格继续';
+      overlay.querySelector('.sub').textContent = isTouch ? '点 ▶ 或下方继续' : '按空格继续';
       startBtn.textContent = '继续';
       overlay.classList.remove('hidden');
     } else {
       overlay.classList.add('hidden');
       timer = setInterval(step, speed);
     }
+    updatePauseBtn();
   }
 
   // 键盘
@@ -393,9 +448,21 @@
     else togglePause();
   });
 
+  pauseBtn.addEventListener('click', () => {
+    if (running) togglePause();
+  });
+
+  // 触屏文案
+  if (isTouch) {
+    subEl.textContent = '滑动屏幕或点方向键移动 · 点中间 ⏸ 暂停';
+  }
+
+  window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('orientationchange', resizeCanvas);
+
   // 初始画面
   reset();
-  draw();
+  resizeCanvas();
 })();
 </script>
 </body>
